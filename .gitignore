@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+*.pyc
+snapfind_index.db*
+.DS_Store
+snapfind/models/ppocrv5/rec.onnx

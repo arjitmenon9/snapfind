@@ -1,0 +1,10 @@
+streamlit>=1.40
+Pillow>=10.0
+numpy
+easyocr>=1.7               # main OCR engine (deep learning; photos, memes, screenshots)
+rapidocr_onnxruntime>=1.3  # second OCR engine: PaddleOCR models, helps with handwriting / script fonts
+open_clip_torch>=2.20      # picture search (CLIP); model weights are downloaded by run.sh
+watchdog>=4.0              # folder watching
+pymupdf>=1.23              # PDF support
+pillow-heif>=0.16          # HEIC / HEIF (iPhone photos) support
+pytesseract>=0.3.10        # fallback OCR engine (needs the `tesseract` binary: brew install tesseract)
