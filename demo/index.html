@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="SnapFind live demo by team Gravity.Js: search inside screenshots, receipts, notes and PDFs.">
+<title>SnapFind Live Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday tool, shown to judges
+   IDEA a highlighter pen run over your own screenshots: yellow marks are the result
+   PICTURE the live result grid, each thumbnail with the matched words highlighted in place
+   COLOUR white ground, ink #14201c, highlighter yellow #ffd400, pine #1f3d36 for chips and buttons
+   TYPE Space Grotesk 700 + Inter
+   LAYOUT laptop: title and search across the top, results grid below; phone: title, search, chips, single-column-ish grid */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#14201c,#e8eee9);--soft:light-dark(#5b6763,#a5b1ac);--line:light-dark(#e3e7e5,#26302c);--card:light-dark(#f6f8f7,#161e1b);--pine:light-dark(#1f3d36,#9cc9b8);--pineInk:light-dark(#ffffff,#0f1513);--hl:#ffd400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end}
+h1{font:700 clamp(32px,4.4vw,48px)/1.05 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+h1 span{background:linear-gradient(transparent 55%,var(--hl) 55%,var(--hl) 92%,transparent 92%);color:inherit}
+.lede{color:var(--soft);margin:10px 0 0;max-width:62ch}
+.team{font:500 15px "Space Grotesk",sans-serif;text-align:right;color:var(--soft)}
+.team b{display:block;color:var(--ink);font-size:18px}
+.search{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap}
+.search input{flex:1 1 320px;font:500 18px Inter,sans-serif;padding:14px 16px;border:2px solid var(--ink);border-radius:12px;background:var(--bg);color:var(--ink)}
+.search input:focus{outline:3px solid var(--hl);outline-offset:1px}
+.search button{font:600 16px Inter,sans-serif;padding:0 20px;min-height:52px;border-radius:12px;border:0;background:var(--pine);color:var(--pineInk);cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{font:500 14px Inter,sans-serif;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:36px}
+.chip:hover{border-color:var(--pine)}
+.chip.on{background:var(--pine);color:var(--pineInk);border-color:var(--pine)}
+.understood{margin-top:14px;color:var(--soft);font-size:14px;min-height:22px}
+.understood b{color:var(--ink);font-weight:600}
+.bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-bottom:14px}
+.count{font:700 20px "Space Grotesk",sans-serif}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:6px;text-align:left;color:var(--ink);font:inherit}
+.card:hover,.card:focus-visible{border-color:var(--pine);outline:none}
+.shot{position:relative;border-radius:8px;overflow:hidden;background:#fff;line-height:0}
+.shot img{width:100%;height:auto;display:block}
+.card .shot{max-height:260px}
+.mark{position:absolute;background:rgba(255,212,0,.42);border:2px solid #ff9f00;border-radius:4px;mix-blend-mode:multiply;pointer-events:none}
+.name{font:600 14px Inter,sans-serif;overflow-wrap:anywhere}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:12.5px;padding:2px 8px;border-radius:999px;background:var(--pine);color:var(--pineInk)}
+.tag.m{background:transparent;color:var(--soft);border:1px solid var(--line)}
+.snip{font-size:13.5px;color:var(--soft);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.snip mark,.full mark{background:var(--hl);color:#14201c;padding:0 2px;border-radius:2px}
+.empty{padding:40px 0;color:var(--soft)}
+dialog{border:0;border-radius:16px;padding:0;max-width:min(1100px,94vw);width:100%;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(10,16,14,.6)}
+.dlg{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;padding:20px}
+.dlg h2{font:700 22px/1.2 "Space Grotesk",sans-serif;margin:0 0 6px;overflow-wrap:anywhere}
+.facts{font-size:14.5px;margin:10px 0;display:grid;gap:4px}
+.full{font:13.5px/1.6 ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{font:600 14px Inter,sans-serif;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:40px}
+.btn.p{background:var(--pine);color:var(--pineInk);border-color:var(--pine)}
+footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+footer .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+footer h3{font:700 16px "Space Grotesk",sans-serif;color:var(--ink);margin:0 0 4px}
+@media(max-width:760px){.dlg{grid-template-columns:1fr}header .top{grid-template-columns:1fr}.team{text-align:left}.team b{display:inline;margin-right:8px}}
+@media(max-width:480px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.snip{display:none}.search button{flex:1}}
+</style>
+</head>
+<body>
+
+
+<header class="band"><div class="wrap top">
+  <div>
+    <h1>Search inside your <span>screenshots</span></h1>
+    <p class="lede">SnapFind reads the text in screenshots, receipts, notes and PDFs, then finds them by any word, typo or plain-English filter, and highlights where the word is in the picture. This demo searches 73 sample pages right in your browser.</p>
+  </div>
+  <div class="team"><b>SnapFind</b>Team Gravity.Js</div>
+</div>
+<div class="wrap">
+  <form class="search" id="f"><input id="q" type="search" autocomplete="off" placeholder="Try: luna trattoria, receipts over $20, fibonaci" aria-label="Search"><button type="submit">Search</button></form>
+  <div class="chips" id="ex"></div>
+  <div class="chips" id="types"></div>
+  <div class="understood" id="und">Loading the index…</div>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <div class="bar"><div class="count" id="count"></div><div class="understood" id="hint" style="margin:0">Click a result for the full image, its text and the details SnapFind found.</div></div>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" hidden>Nothing found. Try fewer words or another spelling.</div>
+</div></main>
+
+<footer class="band"><div class="wrap">
+  <div><h3>How this demo works</h3>The sample images were read by PaddleOCR's PP-OCRv5 model ahead of time, keeping every word and its position. Search, filters, typo matching and highlighting all run here, in your browser, with nothing sent anywhere.</div>
+  <div><h3>The full desktop app adds</h3>a second OCR engine (EasyOCR) pooled with PP-OCRv5, CLIP picture search ("a cat", "a whiteboard"), folder watching, PDF and HEIC indexing of your own files, CSV export and a command line.</div>
+  <div><h3>Sample data</h3>All images here are generated test images with invented names, numbers and addresses.</div>
+</div></footer>
+
+<dialog id="dlg"><div class="dlg">
+  <div class="shot" id="dshot"></div>
+  <div>
+    <h2 id="dname"></h2>
+    <div class="tags" id="dtags"></div>
+    <div class="facts" id="dfacts"></div>
+    <div class="full" id="dtext"></div>
+    <div class="row"><button class="btn p" id="copy" type="button">Copy text</button><button class="btn" id="hlt" type="button">Hide highlight</button><button class="btn" id="close" type="button">Close</button></div>
+  </div>
+</div></dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LABELS = {receipt:'Receipt', chat:'Chat', code:'Code', notes:'Notes', document:'Document'};
+const EXAMPLES = ['luna trattoria','fibonaci','robotics workshop','green leaf cafe','elena park','thermodynamics','museum visitor guide','receipts over $20','chats with a phone number','documents with email'];
+const FILLER = new Set('a an the of with and or in on at to for from is are was be this that some showing picture photo image screenshot screenshots show me find'.split(' '));
+const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+const SOFT = {receipt:['receipt','receipts','bill','bills','invoice','invoices'], chat:['chat','chats','messages'], code:['code'], notes:['notes','note'], document:['documents','document','pdf','pdfs']};
+let DOCS = [], typeFilter = null, current = null, showHl = true;
+
+const stem = w => { for (const s of ['ing','es','ed','s']) if (w.length > s.length + 2 && w.endsWith(s)) return w.slice(0, -s.length); return w; };
+const canon = w => w.toLowerCase().replace(/rn/g,'m').replace(/vv/g,'w').replace(/[1i|!]/g,'l').replace(/0/g,'o').replace(/5/g,'s').replace(/[86]/g,'b').replace(/2/g,'z');
+function ed(a, b, lim){ if (Math.abs(a.length-b.length) > lim) return lim+1; let prev = [...Array(b.length+1).keys()];
+  for (let i=1;i<=a.length;i++){ const cur=[i]; for (let j=1;j<=b.length;j++) cur.push(Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+(a[i-1]!==b[j-1]))); if (Math.min(...cur)>lim) return lim+1; prev=cur; } return prev[b.length]; }
+// tier of a word against a query term: 0 exact, 1 similar spelling, 2 inside a word, -1 none
+function tier(w, t){
+  if (w === t || stem(w) === stem(t)) return 0;
+  if (t.length < 4) return -1;
+  if (w.startsWith(t)) return 0;
+  if (canon(w) === canon(t)) return 1;
+  const lim = t.length <= 8 ? 1 : 2;
+  if (t.length >= 5 && ed(w, t, lim) <= lim) return 1;
+  if (t.length >= 5 && w.includes(t)) return 2;
+  return -1;
+}
+const words = s => (s.toLowerCase().match(/[a-z0-9]+/g) || []);
+
+function parse(q){
+  let s = ' ' + q.toLowerCase() + ' ', notes = [], f = {};
+  const take = (re, fn) => { s = s.replace(re, (...m) => { fn(m); return ' '; }); };
+  take(/\btype:(receipt|chat|code|notes|document)s?\b/, m => { f.type = m[1]; f.strict = true; notes.push('type: ' + m[1]); });
+  take(/\bbetween \$?(\d+(?:\.\d+)?) and \$?(\d+(?:\.\d+)?)/, m => { f.min = +m[1]; f.max = +m[2]; notes.push(`amount $${m[1]} to $${m[2]}`); });
+  take(/\b(?:over|above|more than) \$?(\d+(?:\.\d+)?)/, m => { f.min = +m[1]; notes.push(`amount over $${m[1]}`); });
+  take(/\b(?:under|below|less than) \$?(\d+(?:\.\d+)?)/, m => { f.max = +m[1]; notes.push(`amount under $${m[1]}`); });
+  take(/\bwith (?:an? )?(email|phone(?: number)?|amount|date)s?\b/, m => { f.has = m[1].split(' ')[0]; notes.push('contains ' + f.has); });
+  take(/\b(?:in|from) (20\d\d)\b/, m => { f.year = m[1]; notes.push('year ' + m[1]); });
+  take(new RegExp('\\b(?:in|from) (' + MONTHS.join('|') + ')\\b'), m => { f.month = MONTHS.indexOf(m[1]) + 1; notes.push('month ' + m[1]); });
+  if (!f.type) for (const [lab, ws] of Object.entries(SOFT)) {
+    const re = new RegExp('\\b(' + ws.join('|') + ')\\b');
+    const hit = s.match(re);
+    if (hit && (Object.keys(f).length || words(s).length > 1 || lab !== 'code')) { f.type = lab; f.word = hit[1]; s = s.replace(re, ' '); notes.push('type: ' + lab); break; }
+  }
+  let terms = words(s);
+  if (terms.length >= 3) { const k = terms.filter(t => !FILLER.has(t)); if (k.length >= 1) terms = k; }
+  return {terms, f, notes};
+}
+
+function passes(d, f){
+  if (typeFilter && d.label !== typeFilter) return false;
+  if (f.type && f.strict && d.label !== f.type) return false;
+  if (f.type && !f.strict && d.label !== f.type && !words(d.text).includes(f.word)) return false;
+  if (f.min != null && !(d.amount != null && d.amount >= f.min)) return false;
+  if (f.max != null && !(d.amount != null && d.amount <= f.max)) return false;
+  if (f.has === 'email' && !d.emails.length) return false;
+  if (f.has === 'phone' && !d.phones.length) return false;
+  if (f.has === 'amount' && d.amount == null) return false;
+  if (f.has === 'date' && !d.dates.length) return false;
+  if (f.year && !d.dates.some(x => x.startsWith(f.year))) return false;
+  if (f.month && !d.dates.some(x => +x.slice(5,7) === f.month)) return false;
+  return true;
+}
+
+function search(q){
+  const {terms, f, notes} = parse(q);
+  const out = [];
+  for (const d of DOCS){
+    if (!passes(d, f)) continue;
+    if (!terms.length){ out.push({d, tier:0, score:0}); continue; }
+    const ws = d._w; let worst = 0, score = 0, ok = true;
+    for (const t of terms){
+      let best = -1, n = 0;
+      for (const w of ws){ const r = tier(w, t); if (r >= 0){ n++; if (best < 0 || r < best) best = r; } }
+      if (best < 0){ ok = false; break; }
+      worst = Math.max(worst, best); score += Math.min(n, 3);
+    }
+    if (ok) out.push({d, tier:worst, score});
+  }
+  out.sort((a, b) => a.tier - b.tier || b.score - a.score);
+  return {out, terms, notes};
+}
+
+function hits(d, terms){
+  if (!terms.length) return [];
+  const picked = [];
+  for (const t of terms){
+    let hs = d.boxes.filter(b => words(b[0]).some(w => tier(w, t) >= 0) || tier(b[0].toLowerCase().replace(/[^a-z0-9]/g,''), t) >= 0);
+    if (!hs.length && t.length >= 4){
+      const lim = Math.max(1, Math.floor(t.length/3)); let best = lim+1;
+      for (const b of d.boxes){ const w = b[0].toLowerCase().replace(/[^a-z0-9]/g,''); const e = ed(w, t, lim); if (e < best){ best = e; hs = [b]; } else if (e === best && e <= lim) hs.push(b); }
+      if (best > lim) hs = [];
+    }
+    for (const b of hs) if (!picked.includes(b)) picked.push(b);
+  }
+  return picked;
+}
+
+function shot(d, terms, alt){
+  const marks = showHl ? hits(d, terms).map(b => `<i class="mark" style="left:${b[1]*100-.6}%;top:${b[2]*100-.6}%;width:${(b[3]-b[1])*100+1.2}%;height:${(b[4]-b[2])*100+1.2}%"></i>`).join('') : '';
+  return `<img src="data:image/jpeg;base64,${d.img}" alt="${esc(alt)}" width="${d.w}" height="${d.h}" loading="lazy">${marks}`;
+}
+
+function snippet(d, terms){
+  const toks = d.text.split(/\s+/); let i = toks.findIndex(tok => words(tok).some(w => terms.some(t => tier(w, t) >= 0)));
+  if (i < 0) i = 0; const lo = Math.max(0, i - 4);
+  return (lo ? '… ' : '') + toks.slice(lo, lo + 16).map(tok => words(tok).some(w => terms.some(t => tier(w, t) >= 0)) ? `<mark>${esc(tok)}</mark>` : esc(tok)).join(' ') + (lo + 16 < toks.length ? ' …' : '');
+}
+
+let last = {terms:[]};
+function run(){
+  const q = $('q').value.trim();
+  const {out, terms, notes} = search(q); last = {terms, out};
+  $('und').innerHTML = q ? 'Understood as: ' + (notes.length ? notes.map(esc).join(', ') : 'no filters') + (terms.length ? ` · words <b>${esc(terms.join(' '))}</b>` : '') : `Showing all ${DOCS.length} sample pages. Type a word, or pick an example above.`;
+  $('count').textContent = `${out.length} result${out.length === 1 ? '' : 's'}`;
+  $('empty').hidden = out.length > 0;
+  $('grid').innerHTML = out.map(({d, tier: t}) => `<button class="card" data-id="${d.id}" type="button">
+    <div class="shot">${shot(d, terms, d.name)}</div>
+    <div class="name">${esc(d.name)}</div>
+    <div class="tags">${d.label ? `<span class="tag">${LABELS[d.label]}</span>` : ''}${terms.length && t === 1 ? '<span class="tag m">similar spelling</span>' : ''}${terms.length && t === 2 ? '<span class="tag m">inside a word</span>' : ''}${d.amount != null ? `<span class="tag m">$${d.amount.toFixed(2)}</span>` : ''}</div>
+    ${terms.length ? `<div class="snip">${snippet(d, terms)}</div>` : ''}
+  </button>`).join('');
+}
+
+function open(id){
+  const d = DOCS[id]; current = d; showHl = true; $('hlt').textContent = 'Hide highlight';
+  $('dname').textContent = d.name;
+  $('dshot').innerHTML = shot(d, last.terms, d.name);
+  $('dtags').innerHTML = (d.label ? `<span class="tag">${LABELS[d.label]}</span>` : '<span class="tag m">No label</span>') + `<span class="tag m">${esc(d.folder)}</span>`;
+  const n = hits(d, last.terms).length;
+  const facts = [];
+  if (last.terms.length) facts.push(`<div>Highlighted: <b>${n}</b> matching word${n === 1 ? '' : 's'}</div>`);
+  if (d.amount != null) facts.push(`<div>Amount: <b>$${d.amount.toFixed(2)}</b></div>`);
+  if (d.dates.length) facts.push(`<div>Dates: ${d.dates.slice(0,4).map(esc).join(', ')}</div>`);
+  if (d.emails.length) facts.push(`<div>Emails: ${d.emails.map(esc).join(', ')}</div>`);
+  if (d.phones.length) facts.push(`<div>Phones: ${d.phones.map(esc).join(', ')}</div>`);
+  $('dfacts').innerHTML = facts.join('');
+  $('dtext').textContent = d.text || '(no text found)';
+  $('dlg').showModal();
+}
+
+$('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) open(+c.dataset.id); });
+$('close').onclick = () => $('dlg').close();
+$('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
+$('hlt').onclick = () => { showHl = !showHl; $('hlt').textContent = showHl ? 'Hide highlight' : 'Show highlight'; $('dshot').innerHTML = shot(current, last.terms, current.name); showHl = true; if ($('hlt').textContent === 'Show highlight') showHl = false; };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(current.text); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select the text to copy'; } setTimeout(() => $('copy').textContent = 'Copy text', 1600); };
+$('f').addEventListener('submit', e => { e.preventDefault(); run(); });
+let timer; $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 180); });
+$('ex').innerHTML = EXAMPLES.map(x => `<button class="chip" type="button">${esc(x)}</button>`).join('');
+$('ex').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b){ $('q').value = b.textContent; run(); } });
+$('types').innerHTML = [['', 'All types'], ...Object.entries(LABELS)].map(([k, v]) => `<button class="chip${k ? '' : ' on'}" data-t="${k}" type="button">${v}</button>`).join('');
+$('types').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; typeFilter = b.dataset.t || null; [...$('types').children].forEach(c => c.classList.toggle('on', c === b)); run(); });
+
+fetch('demo_data.json').then(r => r.json()).then(data => {
+  DOCS = data; DOCS.forEach(d => d._w = [...new Set(words(d.text))]);
+  $('q').value = 'luna trattoria'; run();
+}).catch(() => { $('und').textContent = 'The sample index could not be loaded. Please reload the page.'; });
+}
+</script>
+
+</body>
+</html>
