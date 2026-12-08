@@ -74,7 +74,7 @@ footer h3{font:700 16px "Space Grotesk",sans-serif;color:var(--ink);margin:0 0 4
 <header class="band"><div class="wrap top">
   <div>
     <h1>Search inside your <span>screenshots</span></h1>
-    <p class="lede">SnapFind reads the text in screenshots, receipts, notes and PDFs, then finds them by any word, typo or plain-English filter, and highlights where the word is in the picture. This demo searches 73 sample pages right in your browser.</p>
+    <p class="lede">SnapFind reads the text in screenshots, receipts, notes and PDFs, then finds them by any word, typo or plain-English filter, and highlights where the word is in the picture. This demo searches the full SnapFind test set, <span id="ndocs">488 images</span>, right in your browser.</p>
   </div>
   <div class="team"><b>SnapFind</b>Team Gravity.Js</div>
 </div>
@@ -88,13 +88,14 @@ footer h3{font:700 16px "Space Grotesk",sans-serif;color:var(--ink);margin:0 0 4
 <main class="band" style="padding-top:0"><div class="wrap">
   <div class="bar"><div class="count" id="count"></div><div class="understood" id="hint" style="margin:0">Click a result for the full image, its text and the details SnapFind found.</div></div>
   <div class="grid" id="grid"></div>
+  <div style="text-align:center;margin-top:18px"><button class="btn p" id="more" type="button" hidden>Show more</button></div>
   <div class="empty" id="empty" hidden>Nothing found. Try fewer words or another spelling.</div>
 </div></main>
 
 <footer class="band"><div class="wrap">
   <div><h3>How this demo works</h3>The sample images were read by PaddleOCR's PP-OCRv5 model ahead of time, keeping every word and its position. Search, filters, typo matching and highlighting all run here, in your browser, with nothing sent anywhere.</div>
   <div><h3>The full desktop app adds</h3>a second OCR engine (EasyOCR) pooled with PP-OCRv5, CLIP picture search ("a cat", "a whiteboard"), folder watching, PDF and HEIC indexing of your own files, CSV export and a command line.</div>
-  <div><h3>Sample data</h3>All images here are generated test images with invented names, numbers and addresses.</div>
+  <div><h3>Sample data</h3>Our 488-image test set: 271 generated images (CC0, invented names and numbers) and 217 real images from public research datasets and open-source OCR projects (ICDAR 2019 SROIE receipts, ImageNet samples, IAM/CVL/Bentham handwriting, EasyOCR, Tesseract, docTR and others), shown for non-commercial demonstration. Photos without text are found by picture search in the full app.</div>
 </div></footer>
 
 <dialog id="dlg"><div class="dlg">
@@ -207,7 +208,7 @@ function hits(d, terms){
 
 function shot(d, terms, alt){
   const marks = showHl ? hits(d, terms).map(b => `<i class="mark" style="left:${b[1]*100-.6}%;top:${b[2]*100-.6}%;width:${(b[3]-b[1])*100+1.2}%;height:${(b[4]-b[2])*100+1.2}%"></i>`).join('') : '';
-  return `<img src="data:image/jpeg;base64,${d.img}" alt="${esc(alt)}" width="${d.w}" height="${d.h}" loading="lazy">${marks}`;
+  return `<img src="${esc(d.img)}" alt="${esc(alt)}" width="${d.w}" height="${d.h}" loading="lazy">${marks}`;
 }
 
 function snippet(d, terms){
@@ -216,14 +217,15 @@ function snippet(d, terms){
   return (lo ? '… ' : '') + toks.slice(lo, lo + 16).map(tok => words(tok).some(w => terms.some(t => tier(w, t) >= 0)) ? `<mark>${esc(tok)}</mark>` : esc(tok)).join(' ') + (lo + 16 < toks.length ? ' …' : '');
 }
 
-let last = {terms:[]};
+let last = {terms:[]}, shown = 60;
 function run(){
   const q = $('q').value.trim();
-  const {out, terms, notes} = search(q); last = {terms, out};
-  $('und').innerHTML = q ? 'Understood as: ' + (notes.length ? notes.map(esc).join(', ') : 'no filters') + (terms.length ? ` · words <b>${esc(terms.join(' '))}</b>` : '') : `Showing all ${DOCS.length} sample pages. Type a word, or pick an example above.`;
+  const {out, terms, notes} = search(q); if (last.q !== q) shown = 60; last = {terms, out, q};
+  $('und').innerHTML = q ? 'Understood as: ' + (notes.length ? notes.map(esc).join(', ') : 'no filters') + (terms.length ? ` · words <b>${esc(terms.join(' '))}</b>` : '') : `Showing all ${DOCS.length} pages from ${new Set(DOCS.map(d => d.name.replace(/ \(page \d+\)$/, ''))).size} images. Type a word, or pick an example above.`;
   $('count').textContent = `${out.length} result${out.length === 1 ? '' : 's'}`;
   $('empty').hidden = out.length > 0;
-  $('grid').innerHTML = out.map(({d, tier: t}) => `<button class="card" data-id="${d.id}" type="button">
+  $('more').hidden = out.length <= shown; $('more').textContent = `Show more (${out.length - shown} left)`;
+  $('grid').innerHTML = out.slice(0, shown).map(({d, tier: t}) => `<button class="card" data-id="${d.id}" type="button">
     <div class="shot">${shot(d, terms, d.name)}</div>
     <div class="name">${esc(d.name)}</div>
     <div class="tags">${d.label ? `<span class="tag">${LABELS[d.label]}</span>` : ''}${terms.length && t === 1 ? '<span class="tag m">similar spelling</span>' : ''}${terms.length && t === 2 ? '<span class="tag m">inside a word</span>' : ''}${d.amount != null ? `<span class="tag m">$${d.amount.toFixed(2)}</span>` : ''}</div>
@@ -250,6 +252,7 @@ function open(id){
 
 $('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) open(+c.dataset.id); });
 $('close').onclick = () => $('dlg').close();
+$('more').onclick = () => { shown += 60; run(); };
 $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
 $('hlt').onclick = () => { showHl = !showHl; $('hlt').textContent = showHl ? 'Hide highlight' : 'Show highlight'; $('dshot').innerHTML = shot(current, last.terms, current.name); showHl = true; if ($('hlt').textContent === 'Show highlight') showHl = false; };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(current.text); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select the text to copy'; } setTimeout(() => $('copy').textContent = 'Copy text', 1600); };
@@ -262,6 +265,7 @@ $('types').addEventListener('click', e => { const b = e.target.closest('.chip');
 
 fetch('demo_data.json').then(r => r.json()).then(data => {
   DOCS = data; DOCS.forEach(d => d._w = [...new Set(words(d.text))]);
+  $('ndocs').textContent = new Set(DOCS.map(d => d.name.replace(/ \(page \d+\)$/, ''))).size + ' images';
   $('q').value = 'luna trattoria'; run();
 }).catch(() => { $('und').textContent = 'The sample index could not be loaded. Please reload the page.'; });
 }
