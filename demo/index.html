@@ -66,7 +66,12 @@ footer .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr
 footer h3{font:700 16px "Space Grotesk",sans-serif;color:var(--ink);margin:0 0 4px}
 @media(max-width:760px){.dlg{grid-template-columns:1fr}header .top{grid-template-columns:1fr}.team{text-align:left}.team b{display:inline;margin-right:8px}}
 @media(max-width:480px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.snip{display:none}.search button{flex:1}}
+.upload{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px 14px;border:2px dashed var(--line);border-radius:12px;background:var(--card)}
+.upload.drag{border-color:var(--pine);background:color-mix(in srgb,var(--hl) 18%,var(--card))}
+.upload p{margin:0;color:var(--soft);font-size:14px;flex:1 1 260px}
+.tag.mine{background:var(--hl);color:#14201c}
 </style>
+<script src="ocr/tesseract.min.js" defer></script>
 </head>
 <body>
 
@@ -82,6 +87,12 @@ footer h3{font:700 16px "Space Grotesk",sans-serif;color:var(--ink);margin:0 0 4
   <form class="search" id="f"><input id="q" type="search" autocomplete="off" placeholder="Try: luna trattoria, receipts over $20, fibonaci" aria-label="Search"><button type="submit">Search</button></form>
   <div class="chips" id="ex"></div>
   <div class="chips" id="types"></div>
+  <div class="upload" id="drop">
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple hidden>
+    <button class="btn p" id="addbtn" type="button">Add your own screenshot</button>
+    <p id="upmsg">Or drop an image here, or paste one with Ctrl/Cmd+V. It is read right in your browser and never uploaded.</p>
+    <button class="btn" id="clearmine" type="button" hidden>Remove my screenshots</button>
+  </div>
   <div class="understood" id="und">Loading the index…</div>
 </div></header>
 
@@ -93,7 +104,7 @@ footer h3{font:700 16px "Space Grotesk",sans-serif;color:var(--ink);margin:0 0 4
 </div></main>
 
 <footer class="band"><div class="wrap">
-  <div><h3>How this demo works</h3>The sample images were read by PaddleOCR's PP-OCRv5 model ahead of time, keeping every word and its position. Search, filters, typo matching and highlighting all run here, in your browser, with nothing sent anywhere.</div>
+  <div><h3>How this demo works</h3>The sample images were read by PaddleOCR's PP-OCRv5 model ahead of time, keeping every word and its position. Search, filters, typo matching and highlighting all run here, in your browser, with nothing sent anywhere. Screenshots you add are read in your browser with Tesseract.js and kept only on this device.</div>
   <div><h3>The full desktop app adds</h3>a second OCR engine (EasyOCR) pooled with PP-OCRv5, CLIP picture search ("a cat", "a whiteboard"), folder watching, PDF and HEIC indexing of your own files, CSV export and a command line.</div>
   <div><h3>Sample data</h3>Our 488-image test set: 271 generated images (CC0, invented names and numbers) and 217 real images from public research datasets and open-source OCR projects (ICDAR 2019 SROIE receipts, ImageNet samples, IAM/CVL/Bentham handwriting, EasyOCR, Tesseract, docTR and others), shown for non-commercial demonstration. Photos without text are found by picture search in the full app.</div>
 </div></footer>
@@ -187,7 +198,7 @@ function search(q){
     }
     if (ok) out.push({d, tier:worst, score});
   }
-  out.sort((a, b) => a.tier - b.tier || b.score - a.score);
+  out.sort((a, b) => a.tier - b.tier || (b.d.mine ? 1 : 0) - (a.d.mine ? 1 : 0) || b.score - a.score);
   return {out, terms, notes};
 }
 
@@ -228,7 +239,7 @@ function run(){
   $('grid').innerHTML = out.slice(0, shown).map(({d, tier: t}) => `<button class="card" data-id="${d.id}" type="button">
     <div class="shot">${shot(d, terms, d.name)}</div>
     <div class="name">${esc(d.name)}</div>
-    <div class="tags">${d.label ? `<span class="tag">${LABELS[d.label]}</span>` : ''}${terms.length && t === 1 ? '<span class="tag m">similar spelling</span>' : ''}${terms.length && t === 2 ? '<span class="tag m">inside a word</span>' : ''}${d.amount != null ? `<span class="tag m">$${d.amount.toFixed(2)}</span>` : ''}</div>
+    <div class="tags">${d.mine ? '<span class="tag mine">Yours</span>' : ''}${d.label ? `<span class="tag">${LABELS[d.label]}</span>` : ''}${terms.length && t === 1 ? '<span class="tag m">similar spelling</span>' : ''}${terms.length && t === 2 ? '<span class="tag m">inside a word</span>' : ''}${d.amount != null ? `<span class="tag m">$${d.amount.toFixed(2)}</span>` : ''}</div>
     ${terms.length ? `<div class="snip">${snippet(d, terms)}</div>` : ''}
   </button>`).join('');
 }
@@ -263,8 +274,86 @@ $('ex').addEventListener('click', e => { const b = e.target.closest('.chip'); if
 $('types').innerHTML = [['', 'All types'], ...Object.entries(LABELS)].map(([k, v]) => `<button class="chip${k ? '' : ' on'}" data-t="${k}" type="button">${v}</button>`).join('');
 $('types').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; typeFilter = b.dataset.t || null; [...$('types').children].forEach(c => c.classList.toggle('on', c === b)); run(); });
 
+// ---------- your own screenshots: OCR in the browser (Tesseract.js) ----------
+const KEY = 'snapfind_mine_v1';
+let worker = null;
+const MONTHS3 = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+function entities(text){
+  const amounts = [...text.matchAll(/[$€£₹]\s?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?|\d+(?:\.\d{2})?)/g)].map(m => +m[1].replace(/,/g, ''));
+  const tot = [...text.matchAll(/(?<!sub)total[^0-9$]{0,15}\$?\s?(\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})/gi)].pop();
+  const amount = tot ? +tot[1].replace(/,/g, '') : (amounts.length ? Math.max(...amounts) : null);
+  const emails = [...new Set(text.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) || [])];
+  const phones = [...new Set((text.match(/\+?\(?\d[\d\s().-]{8,16}\d/g) || []).filter(p => p.replace(/\D/g, '').length >= 10 && p.replace(/\D/g, '').length <= 13).map(p => p.trim()))];
+  const dates = [];
+  for (const m of text.matchAll(/\b(20\d\d)-(\d{1,2})-(\d{1,2})\b/g)) dates.push(`${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`);
+  for (const m of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(20\d\d)\b/g)) dates.push(`${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`);
+  for (const m of text.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(20\d\d)\b/gi)) dates.push(`${m[3]}-${String(MONTHS3.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0')}-${m[2].padStart(2, '0')}`);
+  return {amount, emails, phones, dates: [...new Set(dates)]};
+}
+function guessLabel(text, e){
+  const t = text.toLowerCase(), n = words(t).length || 1;
+  const has = re => (t.match(re) || []).length;
+  if (has(/\b(total|subtotal|tax|receipt|invoice|paid|cash|change|amount due)\b/g) >= 2 || (e.amount != null && has(/\b(total|subtotal)\b/g))) return 'receipt';
+  if (has(/[{};=]|\b(def|function|return|import|const|class|public|var|let)\b|=>|\(\)/g) / n > 0.12) return 'code';
+  if (has(/\b\d{1,2}:\d{2}\s?(am|pm)?\b/g) >= 2 && has(/\b(you|me|ok|lol|hey|thanks|sent|delivered|seen)\b/g) >= 1) return 'chat';
+  if (has(/\b(dear|sincerely|section|page|report|agenda|policy|guide|chapter)\b/g) >= 1 && n > 40) return 'document';
+  if (n >= 5 && n <= 120 && has(/\b(todo|notes?|lecture|meeting|list|remember|buy|call)\b/g)) return 'notes';
+  return null;
+}
+function saveMine(){ try { localStorage.setItem(KEY, JSON.stringify(DOCS.filter(d => d.mine).map(({_w, id, ...d}) => d))); } catch (e) {} }
+function addDoc(d){ d.id = DOCS.length; d._w = [...new Set(words(d.text))]; DOCS.push(d); $('clearmine').hidden = false; return d; }
+async function readImage(file){
+  const url = URL.createObjectURL(file);
+  const img = new Image(); img.src = url; await img.decode();
+  const s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+  const W = Math.round(img.naturalWidth * s), H = Math.round(img.naturalHeight * s);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, H);
+  URL.revokeObjectURL(url);
+  if (!worker) {
+    $('upmsg').textContent = 'Loading the OCR model (first time only, a few MB)...';
+    const base = new URL('ocr/', location.href).href;
+    worker = await Tesseract.createWorker('eng', 1, {workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, logger: m => { if (m.status === 'recognizing text') $('upmsg').textContent = `Reading ${file.name}: ${Math.round(m.progress * 100)}%`; }});
+  }
+  $('upmsg').textContent = `Reading ${file.name}...`;
+  const {data} = await worker.recognize(c);
+  const ws = (data.words || []).filter(w => w.confidence >= 45 && /[A-Za-z0-9]/.test(w.text));
+  const text = ws.map(w => w.text).join(' ');
+  const boxes = ws.map(w => [w.text, w.bbox.x0 / W, w.bbox.y0 / H, w.bbox.x1 / W, w.bbox.y1 / H]);
+  const t = document.createElement('canvas'), ts = Math.min(1, 640 / Math.max(W, H));
+  t.width = Math.round(W * ts); t.height = Math.round(H * ts); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+  const e = entities(text);
+  return addDoc({name: file.name || 'pasted-screenshot.png', folder: 'Your screenshots', kind: 'image', text, boxes, label: guessLabel(text, e), labelConf: 0.5,
+    amount: e.amount, dates: e.dates, emails: e.emails, phones: e.phones, w: t.width, h: t.height, img: t.toDataURL('image/jpeg', 0.8), mine: true, origin: 'yours'});
+}
+async function addFiles(files){
+  files = [...files].filter(f => /^image\//.test(f.type));
+  if (!files.length) { $('upmsg').textContent = 'Please choose a PNG, JPG, WebP, GIF or BMP image. (HEIC photos work in the full app.)'; return; }
+  if (typeof Tesseract === 'undefined') { $('upmsg').textContent = 'The OCR library is still loading. Try again in a moment.'; return; }
+  $('addbtn').disabled = true;
+  let last = null;
+  try {
+    for (const f of files) last = await readImage(f);
+    saveMine();
+    $('upmsg').textContent = `Added ${files.length} screenshot${files.length > 1 ? 's' : ''}. Search for any word in it, or open it below.`;
+    $('q').value = ''; run();
+    if (last) open(last.id);
+  } catch (err) {
+    $('upmsg').textContent = 'Sorry, that image could not be read. Try a PNG or JPG screenshot.';
+  } finally { $('addbtn').disabled = false; }
+}
+$('addbtn').onclick = () => $('file').click();
+$('file').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); }));
+['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === document.documentElement) drop.classList.remove('drag'); }));
+document.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files); });
+document.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+$('clearmine').onclick = () => { DOCS = DOCS.filter(d => !d.mine); DOCS.forEach((d, i) => d.id = i); saveMine(); $('clearmine').hidden = true; $('upmsg').textContent = 'Your screenshots were removed from this device.'; run(); };
+
 fetch('demo_data.json').then(r => r.json()).then(data => {
   DOCS = data; DOCS.forEach(d => d._w = [...new Set(words(d.text))]);
+  try { (JSON.parse(localStorage.getItem(KEY) || '[]')).forEach(addDoc); } catch (e) {}
   $('ndocs').textContent = new Set(DOCS.map(d => d.name.replace(/ \(page \d+\)$/, ''))).size + ' images';
   $('q').value = ''; run();
 }).catch(() => { $('und').textContent = 'The sample index could not be loaded. Please reload the page.'; });
