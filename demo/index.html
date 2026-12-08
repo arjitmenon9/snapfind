@@ -266,7 +266,7 @@ $('types').addEventListener('click', e => { const b = e.target.closest('.chip');
 fetch('demo_data.json').then(r => r.json()).then(data => {
   DOCS = data; DOCS.forEach(d => d._w = [...new Set(words(d.text))]);
   $('ndocs').textContent = new Set(DOCS.map(d => d.name.replace(/ \(page \d+\)$/, ''))).size + ' images';
-  $('q').value = 'luna trattoria'; run();
+  $('q').value = ''; run();
 }).catch(() => { $('und').textContent = 'The sample index could not be loaded. Please reload the page.'; });
 }
 </script>
